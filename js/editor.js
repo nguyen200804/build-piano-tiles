@@ -14,12 +14,13 @@ cv.width = W;
 // canvas chỉ cao bằng khung nhìn (dính trên cùng), vùng cuộn do #spacer tạo ra -> zoom lớn vẫn nhẹ
 const spacer = document.getElementById('spacer');
 function sizeCanvas() {
+  H = Math.round(BASE - barOff() * BEAT_H) + 2;   // vùng cuộn dừng ngay tại vạch ô đầu tiên (bỏ khoảng lẻ bên dưới)
   const vh = Math.max(1, wrap.clientHeight);
   if (cv.height !== vh) cv.height = vh;
   spacer.style.height = H + 'px';
   spacer.style.marginTop = -vh + 'px';
 }
-sizeCanvas();
+
 // bàn phím nằm cố định bên dưới vùng cuộn (canvas riêng), chỉ cuộn ngang theo vùng nốt
 const kbWrap = document.getElementById('kbWrap');
 const kb = document.getElementById('kb');
@@ -554,7 +555,7 @@ $('starId').onchange = e => {
   $('barOffset').value = barOff();
   draw();
 };
-$('barOffset').oninput = e => { offsets[curId] = Math.min(3.875, Math.max(0, +e.target.value || 0)); draw(); };
+$('barOffset').oninput = e => { offsets[curId] = Math.min(3.875, Math.max(0, +e.target.value || 0)); sizeCanvas(); draw(); };
 function toSong() {
   const spb = 60 / bpm();
   const list = notes.map(n => ({ midi: n.midi, time: n.start * spb, duration: n.len * spb * 0.95, velocity: 0.8, type: handOf(n) === 'L' ? 'normal' : (n.type || 'normal') }))
