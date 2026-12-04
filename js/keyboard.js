@@ -33,5 +33,38 @@ const Keyboard = (() => {
     return null;
   }
 
-  return { MIN, MAX, isBlack, getKey, hitTest };
+  const WHITE_W = 40;                 // chiều rộng phím trắng (px)
+  const TOTAL_W = whiteCount * WHITE_W; // tổng chiều rộng bàn phím 88 phím
+
+  // Nốt phím trắng nhường chỗ cho nốt phím đen kề bên (cùng lúc) để không đè lên nhau.
+  // Gọi resolveOverlaps trước khi vẽ, rồi dùng noteSpan để lấy {x, w} thực tế.
+  function resolveOverlaps(list, getStart, getLen) {
+    const byMidi = new Map();
+    for (const n of list) {
+      if (!byMidi.has(n.midi)) byMidi.set(n.midi, []);
+      byMidi.get(n.midi).push(n);
+      n._cutL = 0; n._cutR = 0;
+    }
+    const overlap = (a, b) => getStart(a) < getStart(b) + getLen(b) && getStart(b) < getStart(a) + getLen(a);
+    for (const n of list) {
+      if (isBlack(n.midi)) continue;
+      const k = getKey(n.midi, TOTAL_W);
+      for (const b of byMidi.get(n.midi - 1) || []) {   // phím đen bên trái
+        if (!isBlack(b.midi) || !overlap(n, b)) continue;
+        const bk = getKey(b.midi, TOTAL_W);
+        n._cutL = Math.max(n._cutL, bk.x + bk.w - k.x);
+      }
+      for (const b of byMidi.get(n.midi + 1) || []) {   // phím đen bên phải
+        if (!isBlack(b.midi) || !overlap(n, b)) continue;
+        const bk = getKey(b.midi, TOTAL_W);
+        n._cutR = Math.max(n._cutR, k.x + k.w - bk.x);
+      }
+    }
+  }
+  function noteSpan(n, k) {
+    const l = n._cutL || 0, r = n._cutR || 0;
+    return { x: k.x + l, w: Math.max(2, k.w - l - r) };
+  }
+
+  return { MIN, MAX, isBlack, getKey, hitTest, WHITE_W, TOTAL_W, resolveOverlaps, noteSpan };
 })();

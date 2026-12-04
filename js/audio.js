@@ -1,8 +1,10 @@
-// Âm thanh: dùng sample piano trong thư mục piano/ (88 file mp3), nếu chưa tải được thì dùng oscillator.
-// Quy ước tên file: [#]<Nốt><số>.mp3  (nốt viết thường khi số >= 0, hoa khi số < 0)
+// Âm thanh: dùng sample piano trong thư mục piano_wav/ (88 file wav, chuyển từ piano/*.mp3), nếu chưa tải được thì dùng oscillator.
+// Quy ước tên file: [#]<Nốt><số>.wav  (nốt viết thường khi số >= 0, hoa khi số < 0)
 //   octave = 3 + số   ->  A-3 = A0, c1 = C4, a1 = A4 (440Hz), c5 = C8, #g4 = G#7
 const AudioEngine = (() => {
-  const SAMPLE_DIR = 'piano/';
+  // Định dạng sample: WAV (không cần giải nén -> ít lag nhất). Đổi lại MP3: SAMPLE_DIR = 'piano/', SAMPLE_EXT = '.mp3'
+  const SAMPLE_DIR = 'piano_wav/';
+  const SAMPLE_EXT = '.wav';
   const LETTERS = ['C', 'C', 'D', 'D', 'E', 'F', 'F', 'G', 'G', 'A', 'A', 'B'];
   const SHARP = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
 
@@ -17,7 +19,7 @@ const AudioEngine = (() => {
   function fileName(m) {
     const n = Math.floor(m / 12) - 1 - 3;   // số đuôi trong tên file
     const letter = n < 0 ? LETTERS[m % 12] : LETTERS[m % 12].toLowerCase();
-    return (SHARP[m % 12] ? '#' : '') + letter + (n === 0 ? '' : n) + '.mp3';
+    return (SHARP[m % 12] ? '#' : '') + letter + (n === 0 ? '' : n) + SAMPLE_EXT;
   }
 
   async function loadSample(m) {

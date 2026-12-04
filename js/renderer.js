@@ -6,29 +6,38 @@ const Renderer = (() => {
 
   function resize() {
     const dpr = window.devicePixelRatio || 1;
-    const r = canvas.getBoundingClientRect();
-    canvas.width = r.width * dpr;
-    canvas.height = r.height * dpr;
+    const wrap = canvas.parentElement;
+    const w = Keyboard.TOTAL_W, h = wrap.clientHeight;   // phím trắng rộng 40px
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    layout.w = r.width;
-    layout.h = r.height;
-    layout.keyH = Math.min(150, r.height * 0.22);
-    layout.keyTop = r.height - layout.keyH;
+    layout.w = w;
+    layout.h = h;
+    layout.keyH = Math.min(150, h * 0.22);
+    layout.keyTop = h - layout.keyH;
+  }
+  function centerOnMiddleC() {
+    const wrap = canvas.parentElement;
+    wrap.scrollLeft = Keyboard.getKey(60, layout.w).x - wrap.clientWidth / 2;
   }
   window.addEventListener('resize', resize);
 
-  const hue = m => (m % 12) * 30;
+  const WHITE_NOTE_H = 40;      // chiều dài nốt phím trắng (px)
+  const NOTE_WHITE = '#00DFED'; // nốt phím trắng
+  const NOTE_BLACK = '#00B3BF'; // nốt phím đen
 
   function drawNotes(song, time, speed) {
     const hitY = layout.keyTop;
     for (const n of song.notes) {
       const bottom = hitY - (n.time - time) * speed;
+      const k = Keyboard.getKey(n.midi, layout.w);
       const h = n.duration * speed;
       const top = bottom - h;
       if (top > hitY || bottom < 0) continue;
-      const k = Keyboard.getKey(n.midi, layout.w);
       const drawBottom = Math.min(bottom, hitY);
-      c.fillStyle = `hsl(${hue(n.midi)}, 80%, ${k.black ? 45 : 60}%)`;
+      c.fillStyle = tileColor(n.type, k.black);
       c.beginPath();
       c.roundRect(k.x + 1, top, k.w - 2, drawBottom - top, 4);
       c.fill();
@@ -41,7 +50,7 @@ const Renderer = (() => {
     for (let m = Keyboard.MIN; m <= Keyboard.MAX; m++) {
       if (Keyboard.isBlack(m)) continue;
       const k = Keyboard.getKey(m, w);
-      c.fillStyle = active.has(m) ? `hsl(${hue(m)}, 80%, 65%)` : '#f5f5f5';
+      c.fillStyle = active.has(m) ? NOTE_WHITE : '#f5f5f5';
       c.fillRect(k.x, keyTop, k.w, keyH);
       c.strokeStyle = '#444';
       c.strokeRect(k.x, keyTop, k.w, keyH);
@@ -49,7 +58,7 @@ const Renderer = (() => {
     for (let m = Keyboard.MIN; m <= Keyboard.MAX; m++) {
       if (!Keyboard.isBlack(m)) continue;
       const k = Keyboard.getKey(m, w);
-      c.fillStyle = active.has(m) ? `hsl(${hue(m)}, 80%, 50%)` : '#111';
+      c.fillStyle = active.has(m) ? NOTE_BLACK : '#111';
       c.fillRect(k.x, keyTop, k.w, keyH * 0.62);
     }
     // vạch đỏ ở đầu bàn phím
@@ -76,5 +85,6 @@ const Renderer = (() => {
   }
 
   resize();
+  centerOnMiddleC();
   return { render, layout, canvas, resize };
 })();
