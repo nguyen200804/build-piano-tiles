@@ -1,0 +1,8 @@
+.hint { margin: 0; padding: 6px 16px; font-size: 13px; opacity: .6; background: #181820; }
+#wrap { flex: 1; overflow: auto; background: #14141c; }
+#roll { display: block; cursor: crosshair; margin: 0 auto; }
+input[type=number], select { background: #2a2a36; color: #eee; border: 1px solid #444;
+  border-radius: 4px; padding: 4px 6px; width: auto; }
+input[type=number] { width: 64px; }
+button.accent { background: #16a34a; }
+button.accent:hover { background: #15803d; }

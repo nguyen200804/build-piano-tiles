@@ -1,0 +1,14 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #111; color: #eee;
+  font-family: system-ui, sans-serif; overflow: hidden; }
+body { display: flex; flex-direction: column; }
+.controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center;
+  padding: 10px 16px; background: #1c1c24; border-bottom: 1px solid #333; }
+button, .file { background: #3b82f6; color: #fff; border: 0; border-radius: 6px;
+  padding: 8px 14px; cursor: pointer; font-size: 14px; }
+.file { text-decoration: none; }
+button:hover, .file:hover { background: #2563eb; }
+label { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+#songTitle { margin-left: auto; opacity: .7; }
+#loadStatus { font-size: 13px; color: #fbbf24; }
+#stage { flex: 1; width: 100%; display: block; }

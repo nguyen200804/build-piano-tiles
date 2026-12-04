@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Piano Editor - Tự vẽ bản nhạc</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/editor.css">
+</head>
+<body>
+  <header class="controls">
+    <button id="playBtn">▶ Play</button>
+    <button id="stopBtn">⏹ Stop</button>
+    <label>BPM <input type="number" id="bpm" value="120" min="30" max="300"></label>
+    <label>Độ dài nốt
+      <select id="noteLen">
+        <option value="0.25">1/16</option>
+        <option value="0.5">1/8</option>
+        <option value="1" selected>1/4</option>
+        <option value="2">1/2</option>
+        <option value="4">1</option>
+      </select>
+    </label>
+    <label>Lưới
+      <select id="snap">
+        <option value="0.25">1/16</option>
+        <option value="0.5" selected>1/8</option>
+        <option value="1">1/4</option>
+      </select>
+    </label>
+    <button id="clearBtn">🗑 Xoá hết</button>
+    <button id="saveBtn">💾 Lưu JSON</button>
+    <label class="file">📂 Mở JSON<input type="file" id="loadInput" accept=".json" hidden></label>
+    <button id="viewBtn" class="accent">🎹 Xem kiểu Synthesia</button>
+    <span id="loadStatus"></span>
+  </header>
+  <p class="hint">Thời gian đi từ dưới lên · Click ô trống: thêm nốt (kéo lên để kéo dài) · Kéo nốt: di chuyển · Kéo mép trên: đổi độ dài · Chuột phải: xoá · Click phím đàn bên dưới: nghe thử</p>
+  <div id="wrap"><canvas id="roll"></canvas></div>
+
+  <script src="js/keyboard.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/editor.js"></script>
+</body>
+</html>
