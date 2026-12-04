@@ -11,7 +11,15 @@ const wrap = document.getElementById('wrap');
 const cv = document.getElementById('roll');
 const ctx = cv.getContext('2d');
 cv.width = W;
-cv.height = H;
+// canvas chỉ cao bằng khung nhìn (dính trên cùng), vùng cuộn do #spacer tạo ra -> zoom lớn vẫn nhẹ
+const spacer = document.getElementById('spacer');
+function sizeCanvas() {
+  const vh = Math.max(1, wrap.clientHeight);
+  if (cv.height !== vh) cv.height = vh;
+  spacer.style.height = H + 'px';
+  spacer.style.marginTop = -vh + 'px';
+}
+sizeCanvas();
 // bàn phím nằm cố định bên dưới vùng cuộn (canvas riêng), chỉ cuộn ngang theo vùng nốt
 const kbWrap = document.getElementById('kbWrap');
 const kb = document.getElementById('kb');
@@ -36,7 +44,7 @@ let playing = false, playStart = 0, playBeat = 0, nextIdx = 0, sorted = [];
 const yOf = b => BASE - b * BEAT_H;
 const snap = () => +$('snap').value;
 const bpm = () => Math.max(30, +$('bpm').value || 120);
-const snapTo = b => Math.max(0, Math.round(b / snap()) * snap());
+const snapTo = b => { const o = barOff(); return Math.max(0, Math.round((b - o) / snap()) * snap() + o); };
 const keyRect = m => Keyboard.getKey(m, W);
 
 // ---------- vẽ ----------
@@ -49,6 +57,8 @@ function draw() {
 }
 
 function render() {
+  sizeCanvas();
+  ctx.setTransform(1, 0, 0, 1, 0, -wrap.scrollTop);   // vẽ theo toạ độ toàn bài, canvas chỉ là cửa sổ
   const MARGIN = 80;
   const vTop = Math.max(0, wrap.scrollTop - MARGIN);                       // dải y đang nhìn thấy
   const vBot = Math.min(H, wrap.scrollTop + wrap.clientHeight + MARGIN);
@@ -79,21 +89,19 @@ function render() {
   // vạch thời gian (gộp thành 2 nét vẽ: vạch beat và vạch lẻ)
   ctx.font = '10px sans-serif';
   const st = snap();
-  const b0 = Math.max(0, Math.floor(bLo / st) * st);
-  ctx.beginPath(); ctx.strokeStyle = '#333';
-  for (let b = b0; b <= Math.min(TOTAL_BEATS, bHi); b += st) {
-    if (b % 1 !== 0) continue;
-    const y = Math.round(yOf(b)) + 0.5; ctx.moveTo(0, y); ctx.lineTo(W, y);
-  }
-  ctx.stroke();
-  ctx.beginPath(); ctx.strokeStyle = '#232330';
-  for (let b = b0; b <= Math.min(TOTAL_BEATS, bHi); b += st) {
-    if (b % 1 === 0) continue;
-    const y = Math.round(yOf(b)) + 0.5; ctx.moveTo(0, y); ctx.lineTo(W, y);
-  }
-  ctx.stroke();
-  // vạch ô nhạc (mỗi 4 beat = 1I, bắt đầu từ vị trí lệch)
   const off = barOff();
+  const j0 = Math.max(0, Math.floor((bLo - off) / st)), bMax = Math.min(TOTAL_BEATS, bHi);
+  // vạch lưới dịch theo độ lệch ô nhạc để khớp với vạch ô và vị trí nốt
+  for (const major of [true, false]) {
+    ctx.beginPath(); ctx.strokeStyle = major ? '#333' : '#232330';
+    for (let j = j0, b = off + j * st; b <= bMax; j++, b = off + j * st) {
+      const isBeat = Math.abs(j * st - Math.round(j * st)) < 1e-9;
+      if (isBeat !== major) continue;
+      const y = Math.round(yOf(b)) + 0.5; ctx.moveTo(0, y); ctx.lineTo(W, y);
+    }
+    ctx.stroke();
+  }
+  // vạch ô nhạc (mỗi 4 beat = 1I, bắt đầu từ vị trí lệch)
   const k0 = Math.max(0, Math.floor((bLo - off) / 4));
   ctx.beginPath(); ctx.strokeStyle = '#666';
   for (let k = k0, b = off + 4 * k; b <= Math.min(TOTAL_BEATS, bHi); k++, b = off + 4 * k) {
@@ -115,9 +123,14 @@ function render() {
     ctx.beginPath();
     const sp = Keyboard.noteSpan(n, k);
     const nh = Math.max(3, n.len * BEAT_H - 1);   // nốt rất ngắn vẫn hiện tối thiểu 3px
-    ctx.roundRect(sp.x + 1, yOf(n.start) - nh, sp.w - 2, nh, 3);
+    const yb = Math.round(yOf(n.start)) + 0.5;   // đáy nốt trùng đúng vạch lưới
+    ctx.roundRect(sp.x + 1, yb - nh, sp.w - 2, nh, 3);
     ctx.fill();
     if (handOf(n) === 'L') { ctx.strokeStyle = '#fff'; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); }
+    if (errorNotes.has(n)) {   // nốt gây lỗi xuất: viền trắng + đỏ xen kẽ
+      ctx.globalAlpha = 1; ctx.lineWidth = 3; ctx.setLineDash([]); ctx.strokeStyle = '#fff'; ctx.stroke();
+      ctx.setLineDash([6, 6]); ctx.strokeStyle = '#e11d48'; ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
+    }
     if (selected.has(n)) { ctx.globalAlpha = 1; ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; }   // nốt đang chọn: viền vàng
   }
   ctx.globalAlpha = 1;
@@ -135,7 +148,7 @@ function render() {
 // bàn phím (canvas riêng, luôn hiện ở đáy trang)
 function drawKeyboard() {
   const active = new Set();
-  if (playing) for (const n of notes) if (playBeat >= n.start && playBeat < n.start + n.len) active.add(n.midi);
+  if (playing) for (const n of sorted) { if (n.start > playBeat) break; if (playBeat < n.start + n.len) active.add(n.midi); }
   const c = kctx;
   c.fillStyle = '#000';
   c.fillRect(0, 0, W, KEY_H);
@@ -156,7 +169,7 @@ function drawKeyboard() {
   c.fillStyle = '#e11d48';
   c.fillRect(0, 0, W, 3);
 }
-wrap.addEventListener('scroll', () => { kbWrap.scrollLeft = wrap.scrollLeft; draw(); });
+wrap.addEventListener('scroll', () => { kbWrap.scrollLeft = wrap.scrollLeft; render(); });
 
 
 window.addEventListener('resize', draw);
@@ -171,7 +184,7 @@ function relayout(h, bars) {
   BEAT_H = Math.min(maxH, Math.max(6, Math.round(h)));
   BASE = TOTAL_BEATS * BEAT_H + 4;
   H = BASE + 4;
-  cv.height = H;
+  sizeCanvas();
   wrap.scrollTop = Math.max(0, BASE - bottomBeat * BEAT_H - wrap.clientHeight);
   $('zoomY').max = maxH;
   $('zoomY').value = BEAT_H;
@@ -216,7 +229,7 @@ function pitchAt(x) {
 }
 function pointer(e) {
   const r = cv.getBoundingClientRect();
-  const x = (e.clientX - r.left) * (W / r.width), y = e.clientY - r.top;
+  const x = (e.clientX - r.left) * (W / r.width), y = e.clientY - r.top + wrap.scrollTop;
   return { x, y, midi: pitchAt(x), beat: (BASE - y) / BEAT_H };
 }
 const inKeyboard = () => false;   // bàn phím là canvas riêng nên vùng nốt không chứa phím
@@ -398,7 +411,9 @@ window.addEventListener('keydown', e => {
 });
 
 // ---------- phát ----------
+let playEnd = null;   // beat kết thúc bài (tính 1 lần khi bấm Play)
 function play() {
+  playEnd = null;
   AudioEngine.init(); AudioEngine.resume();
   sorted = [...notes].sort((a, b) => a.start - b.start);
   playing = true;
@@ -417,7 +432,8 @@ function tick() {
       const n = sorted[nextIdx++];
       AudioEngine.playNote(n.midi, n.len * 60 / bpm(), 0.8);
     }
-    const end = Math.max(0, ...notes.map(n => n.start + n.len));
+    if (playEnd === null) playEnd = notes.reduce((a, n) => Math.max(a, n.start + n.len), 0);
+    const end = playEnd;
     if (playBeat > end + 1) { pause(); playBeat = 0; }
     // cuộn theo thanh phát
     wrap.scrollTop = Math.max(0, yOf(playBeat) - (wrap.clientHeight - 120));
@@ -620,9 +636,44 @@ function joinTokens(items, off = null) {
   });
   return s;
 }
+// Định dạng game chỉ lưu thời điểm bắt đầu (độ dài = tới nốt kế tiếp) nên không cho phép
+// nốt chồng thời gian lên nốt bắt đầu muộn hơn trong cùng một tay. Trả về danh sách lỗi.
+function findOverlaps(list) {
+  const q = b => Math.round(b * UPS);
+  const sorted = [...list].sort((a, b) => a.start - b.start);
+  const errs = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const a = sorted[i], as = q(a.start), ae = q(a.start + a.len);
+    for (let j = i + 1; j < sorted.length; j++) {
+      const b = sorted[j], bs = q(b.start);
+      if (bs >= ae) break;
+      if (bs === as) continue;   // cùng thời điểm = hợp âm, hợp lệ
+      errs.push({ a, b });
+    }
+  }
+  return errs;
+}
+const errorNotes = new Set();   // nốt gây lỗi khi xuất -> tô viền đỏ trắng
 function exportGameJson() {
-  const musics = [];
+  const problems = [];
+  errorNotes.clear();
+  let firstErr = null, firstId = 1;
   for (const id of [1, 2, 3]) {
+    for (const [hand, name] of [['R', 'tay phải'], ['L', 'tay trái']]) {
+      const errs = findOverlaps(sets[id].filter(n => handOf(n) === hand));
+      errs.forEach(e => { errorNotes.add(e.a); errorNotes.add(e.b); if (!firstErr) { firstErr = e.a; firstId = id; } });
+      errs.slice(0, 3).forEach(e => problems.push(`• ${id} sao, ${name}: nốt ${noteName(e.a.midi)} (beat ${+e.a.start.toFixed(3)}, dài ${+e.a.len.toFixed(3)}) chồng lên nốt ${noteName(e.b.midi)} (beat ${+e.b.start.toFixed(3)})`));
+      if (errs.length > 3) problems.push(`  … và ${errs.length - 3} chỗ chồng khác (${id} sao, ${name})`);
+    }
+  }
+  if (problems.length) {
+    alert('Không thể xuất JSON: có nốt chồng thời gian lên nhau trong cùng một tay.\nHãy rút ngắn nốt hoặc dời nốt cho khỏi chồng (nốt cùng thời điểm bắt đầu thì được).\n\n' + problems.join('\n'));
+    if (firstId !== curId) { starId.value = firstId; starId.onchange({ target: starId }); }
+    wrap.scrollTop = Math.max(0, yOf(firstErr.start) - wrap.clientHeight / 2);
+    draw();
+    return;
+  }
+  const musics = [];  for (const id of [1, 2, 3]) {
     const list = sets[id];
     if (!list.length) continue;
     const totalUnits = Math.max(...list.map(n => Math.round((n.start + n.len) * UPS)));

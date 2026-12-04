@@ -30,7 +30,16 @@ const Renderer = (() => {
 
   function drawNotes(song, time, speed) {
     const hitY = layout.keyTop;
-    for (const n of song.notes) {
+    const notes = song.notes;
+    if (song._maxDur === undefined) song._maxDur = notes.reduce((a, n) => Math.max(a, n.duration), 0);
+    // chỉ duyệt các nốt trong vùng nhìn thấy (notes đã sắp xếp theo time)
+    const tMin = time - song._maxDur - 0.1;
+    let lo = 0, hi = notes.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (notes[mid].time < tMin) lo = mid + 1; else hi = mid; }
+    const tMax = time + hitY / speed + 0.1;
+    for (let i = lo; i < notes.length; i++) {
+      const n = notes[i];
+      if (n.time > tMax) break;
       const bottom = hitY - (n.time - time) * speed;
       const k = Keyboard.getKey(n.midi, layout.w);
       const h = n.duration * speed;

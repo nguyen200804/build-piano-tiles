@@ -43,12 +43,15 @@ const AudioEngine = (() => {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain();
     master.gain.value = 0.8;
-    master.connect(ctx.destination);
+    const comp = ctx.createDynamicsCompressor();  // tránh vỡ tiếng khi nhiều nốt chồng
+    master.connect(comp); comp.connect(ctx.destination);
     loadAll();
   }
 
-  function playSample(buf, dur, velocity) {
-    const now = ctx.currentTime;
+  const voices = [];   // giới hạn số giọng đồng thời để đỡ nặng
+  const MAX_VOICES = 40;
+  function playSample(buf, dur, velocity, when) {
+    const now = Math.max(when || 0, ctx.currentTime);
     const src = ctx.createBufferSource();
     src.buffer = buf;
     const g = ctx.createGain();
@@ -60,10 +63,24 @@ const AudioEngine = (() => {
     src.connect(g); g.connect(master);
     src.start(now);
     src.stop(now + hold + 0.4);
+    voices.push({ src, g });
+    src.onended = () => {
+      const i = voices.findIndex(v => v.src === src);
+      if (i >= 0) voices.splice(i, 1);
+      try { g.disconnect(); } catch {}
+    };
+    if (voices.length > MAX_VOICES) {
+      const v = voices.shift();
+      const t = ctx.currentTime;
+      v.g.gain.cancelScheduledValues(t);
+      v.g.gain.setValueAtTime(v.g.gain.value, t);
+      v.g.gain.linearRampToValueAtTime(0, t + 0.05);
+      try { v.src.stop(t + 0.06); } catch {}
+    }
   }
 
-  function playSynth(midi, dur, velocity) {
-    const now = ctx.currentTime;
+  function playSynth(midi, dur, velocity, when) {
+    const now = Math.max(when || 0, ctx.currentTime);
     const d = Math.max(dur, 0.25);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, now);
@@ -78,11 +95,11 @@ const AudioEngine = (() => {
     o.stop(now + d + 0.5);
   }
 
-  function playNote(midi, duration = 0.6, velocity = 0.8) {
+  function playNote(midi, duration = 0.6, velocity = 0.8, when = 0) {
     init();
     if (ctx.state === 'suspended') ctx.resume();
-    if (buffers[midi]) playSample(buffers[midi], duration, velocity);
-    else playSynth(midi, duration, velocity);
+    if (buffers[midi]) playSample(buffers[midi], duration, velocity, when);
+    else playSynth(midi, duration, velocity, when);
   }
 
   const now = () => { init(); return ctx.currentTime; };

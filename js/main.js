@@ -41,9 +41,11 @@ function update() {
   songTime += (clock - lastClock) * tempo;
   lastClock = clock;
 
-  while (nextIndex < song.notes.length && song.notes[nextIndex].time <= songTime) {
+  // lập lịch trước 100ms trên đồng hồ audio để âm thanh đều, không phụ thuộc nhịp khung hình
+  const LOOKAHEAD = 0.1 * tempo;
+  while (nextIndex < song.notes.length && song.notes[nextIndex].time <= songTime + LOOKAHEAD) {
     const n = song.notes[nextIndex++];
-    AudioEngine.playNote(n.midi, n.duration / tempo, n.velocity);
+    AudioEngine.playNote(n.midi, n.duration / tempo, n.velocity, clock + (n.time - songTime) / tempo);
     activeUntil.set(n.midi, n.time + n.duration);
   }
   if (songTime > song.duration + 1) setPlaying(false);
