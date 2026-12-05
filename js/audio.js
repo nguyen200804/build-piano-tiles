@@ -3,8 +3,10 @@
 //   octave = 3 + số   ->  A-3 = A0, c1 = C4, a1 = A4 (440Hz), c5 = C8, #g4 = G#7
 const AudioEngine = (() => {
   // Định dạng sample: WAV (không cần giải nén -> ít lag nhất). Đổi lại MP3: SAMPLE_DIR = 'piano/', SAMPLE_EXT = '.mp3'
-  const SAMPLE_DIR = 'piano_wav/';
-  const SAMPLE_EXT = '.wav';
+  // Điện thoại (cảm ứng): dùng MP3 nhẹ (~7MB thay vì ~59MB) và đổi sang mono để tiết kiệm RAM/băng thông
+  const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const SAMPLE_DIR = COARSE ? 'piano/' : 'piano_wav/';
+  const SAMPLE_EXT = COARSE ? '.mp3' : '.wav';
   const LETTERS = ['C', 'C', 'D', 'D', 'E', 'F', 'F', 'G', 'G', 'A', 'A', 'B'];
   const SHARP = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
 
@@ -22,11 +24,20 @@ const AudioEngine = (() => {
     return (SHARP[m % 12] ? '#' : '') + letter + (n === 0 ? '' : n) + SAMPLE_EXT;
   }
 
+  function toMono(buf) {                      // trộn stereo -> mono (giảm 1 nửa bộ nhớ)
+    if (buf.numberOfChannels < 2) return buf;
+    const out = ctx.createBuffer(1, buf.length, buf.sampleRate);
+    const o = out.getChannelData(0), a = buf.getChannelData(0), b = buf.getChannelData(1);
+    for (let i = 0; i < o.length; i++) o[i] = (a[i] + b[i]) * 0.5;
+    return out;
+  }
+
   async function loadSample(m) {
     try {
       const res = await fetch(SAMPLE_DIR + encodeURIComponent(fileName(m)));
       if (!res.ok) throw new Error(res.status);
-      buffers[m] = await ctx.decodeAudioData(await res.arrayBuffer());
+      const buf = await ctx.decodeAudioData(await res.arrayBuffer());
+      buffers[m] = COARSE ? toMono(buf) : buf;
     } catch (e) { /* bỏ qua, sẽ dùng oscillator cho nốt này */ }
     loaded++;
     if (onProgress) onProgress(loaded, total);
@@ -35,7 +46,10 @@ const AudioEngine = (() => {
   function loadAll() {
     if (loading) return;
     loading = true;
-    for (let m = 21; m <= 108; m++) loadSample(m);
+    // tải theo nhóm nhỏ (6 file cùng lúc) để không dồn giải nén 88 file một lúc làm đơ máy yếu
+    let next = 21;
+    const worker = async () => { while (next <= 108) await loadSample(next++); };
+    for (let i = 0; i < 6; i++) worker();
   }
 
   function init() {
@@ -49,7 +63,7 @@ const AudioEngine = (() => {
   }
 
   const voices = [];   // giới hạn số giọng đồng thời để đỡ nặng
-  const MAX_VOICES = 40;
+  const MAX_VOICES = COARSE ? 24 : 40;
   function playSample(buf, dur, velocity, when) {
     const now = Math.max(when || 0, ctx.currentTime);
     const src = ctx.createBufferSource();

@@ -60,6 +60,7 @@ function draw() {
 }
 
 function render() {
+  renderedTop = wrap.scrollTop;
   sizeCanvas();
   ctx.setTransform(1, 0, 0, 1, 0, -wrap.scrollTop);   // vẽ theo toạ độ toàn bài, canvas chỉ là cửa sổ
   const MARGIN = 80;
@@ -155,9 +156,13 @@ function render() {
   drawKeyboard();
 }
 // bàn phím (canvas riêng, luôn hiện ở đáy trang)
+let kbSig = null;
 function drawKeyboard() {
   const active = new Set();
   if (playing) for (const n of sorted) { if (n.start > playBeat) break; if (playBeat < n.start + n.len) active.add(n.midi); }
+  const sig = [...active].sort((a, b) => a - b).join(',');
+  if (sig === kbSig) return;                // phím sáng không đổi -> khỏi vẽ lại bàn phím
+  kbSig = sig;
   const c = kctx;
   c.fillStyle = '#000';
   c.fillRect(0, 0, W, KEY_H);
@@ -178,7 +183,11 @@ function drawKeyboard() {
   c.fillStyle = '#e11d48';
   c.fillRect(0, 0, W, 3);
 }
-wrap.addEventListener('scroll', () => { kbWrap.scrollLeft = wrap.scrollLeft; render(); });
+let renderedTop = -1;           // scrollTop của lần vẽ gần nhất
+wrap.addEventListener('scroll', () => {
+  kbWrap.scrollLeft = wrap.scrollLeft;
+  if (wrap.scrollTop !== renderedTop) render();     // chỉ vẽ lại khi cuộn dọc thật sự (cuộn ngang / cuộn do Play đã vẽ rồi)
+});
 // kéo ngang trên dải phím đàn để cuộn (tiện cho cảm ứng)
 let kbPan = null;
 kb.style.touchAction = 'none';
@@ -478,17 +487,19 @@ function stop() { pause(); playBeat = 0; wrap.scrollTop = wrap.scrollHeight; dra
 
 function tick() {
   if (playing) {
-    playBeat = (AudioEngine.now() - playStart) * bpm() / 60;
-    while (nextIdx < sorted.length && sorted[nextIdx].start <= playBeat) {
+    const spb = 60 / bpm();                                 // giây mỗi beat
+    playBeat = (AudioEngine.now() - playStart) / spb;
+    // lập lịch trước 120ms trên đồng hồ audio: tiếng đều dù khung hình bị chậm (điện thoại)
+    while (nextIdx < sorted.length && sorted[nextIdx].start <= playBeat + 0.12 / spb) {
       const n = sorted[nextIdx++];
-      AudioEngine.playNote(n.midi, n.len * 60 / bpm(), 0.8);
+      AudioEngine.playNote(n.midi, n.len * spb, 0.8, playStart + n.start * spb);
     }
     if (playEnd === null) playEnd = notes.reduce((a, n) => Math.max(a, n.start + n.len), 0);
     const end = playEnd;
     if (playBeat > end + 1) { pause(); playBeat = 0; }
     // cuộn theo thanh phát
     wrap.scrollTop = Math.max(0, yOf(playBeat) - (wrap.clientHeight - 120));
-    draw();
+    render();                    // vẽ đúng 1 lần mỗi khung hình (sự kiện scroll sẽ bỏ qua vì đã vẽ)
   }
   requestAnimationFrame(tick);
 }
