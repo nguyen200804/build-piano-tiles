@@ -2,15 +2,23 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Piano Editor - Tự vẽ bản nhạc</title>
-  <link rel="stylesheet" href="css/style.css?v=5">
-  <link rel="stylesheet" href="css/editor.css?v=5">
+  <link rel="stylesheet" href="css/style.css?v=6">
+  <link rel="stylesheet" href="css/editor.css?v=6">
 </head>
 <body>
-  <header class="controls">
+  <header class="controls" id="toolbar">
     <button id="playBtn">▶ Play</button>
     <button id="stopBtn">⏹ Stop</button>
+    <div id="modeGroup" role="group" aria-label="Chế độ thao tác">
+      <button data-mode="draw" class="active" title="Vẽ / kéo nốt">✏️</button>
+      <button data-mode="select" title="Chọn nhiều nốt (kéo khung, chạm để chọn)">🔲</button>
+      <button data-mode="erase" title="Xoá nốt (chạm hoặc lướt qua)">🧽</button>
+      <button data-mode="pan" title="Cuộn bằng ngón tay">✋</button>
+    </div>
+    <button id="menuBtn" title="Hiện / ẩn các tuỳ chọn">☰ Menu</button>
+    <div id="moreControls">
     <label>BPM <input type="number" id="bpm" value="120" min="30" max="300"></label>
     <label>Số beat
       <select id="noteLen">
@@ -61,14 +69,15 @@
     <label class="file">📂 Mở / Nhập JSON<input type="file" id="loadInput" accept=".json" hidden></label>
     <button id="viewBtn" class="accent">🎹 Xem kiểu Synthesia</button>
     <span id="loadStatus"></span>
+    </div>
   </header>
   <p class="hint">Thời gian đi từ dưới lên · Click ô trống: thêm nốt (kéo lên để kéo dài) · Kéo nốt: di chuyển · Kéo mép trên: đổi độ dài · Chuột phải: xoá · Double-click nốt: đổi sang loại + tay đang chọn (tay trái hiển thị mờ, viền đứt) · Shift + kéo: quét chọn nhiều nốt (Ctrl/Shift + click: thêm/bỏ chọn; mũi tên: dịch; Delete: xoá; Ctrl+A/C/V; Esc) · Ctrl + lăn chuột: zoom dọc · Âm thanh chỉ phát khi bấm Play</p>
   <div id="wrap"><canvas id="roll"></canvas><div id="spacer"></div><div id="marqueeBox"></div></div>
   <div id="kbWrap"><canvas id="kb"></canvas></div>
 
-  <script src="js/keyboard.js?v=5"></script>
-  <script src="js/tiles.js?v=5"></script>
-  <script src="js/audio.js?v=5"></script>
-  <script src="js/editor.js?v=5"></script>
+  <script src="js/keyboard.js?v=6"></script>
+  <script src="js/tiles.js?v=6"></script>
+  <script src="js/audio.js?v=6"></script>
+  <script src="js/editor.js?v=6"></script>
 </body>
 </html>

@@ -179,9 +179,20 @@ function drawKeyboard() {
   c.fillRect(0, 0, W, 3);
 }
 wrap.addEventListener('scroll', () => { kbWrap.scrollLeft = wrap.scrollLeft; render(); });
+// kéo ngang trên dải phím đàn để cuộn (tiện cho cảm ứng)
+let kbPan = null;
+kb.style.touchAction = 'none';
+kb.addEventListener('pointerdown', e => { kbPan = { x: e.clientX, left: wrap.scrollLeft }; kb.setPointerCapture(e.pointerId); });
+kb.addEventListener('pointermove', e => { if (kbPan) wrap.scrollLeft = kbPan.left - (e.clientX - kbPan.x); });
+kb.addEventListener('pointerup', () => { kbPan = null; });
+kb.addEventListener('pointercancel', () => { kbPan = null; });
 
 
-window.addEventListener('resize', draw);
+// đổi kích thước / xoay màn hình / mở-đóng menu -> canvas bám theo khung nhìn
+const onResize = () => { sizeCanvas(); draw(); };
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', onResize);
+if (window.ResizeObserver) new ResizeObserver(onResize).observe(wrap);
 
 // ---------- zoom dọc ----------
 const MAX_CANVAS_H = 31000;   // giới hạn chiều cao canvas của trình duyệt
@@ -239,17 +250,31 @@ function pitchAt(x) {
 function pointer(e) {
   const r = cv.getBoundingClientRect();
   const x = (e.clientX - r.left) * (W / r.width), y = e.clientY - r.top + wrap.scrollTop;
-  return { x, y, midi: pitchAt(x), beat: (BASE - y) / BEAT_H };
+  const touch = e.pointerType === 'touch';        // ngón tay to hơn con trỏ chuột: nới vùng chạm
+  return { x, y, midi: pitchAt(x), beat: (BASE - y) / BEAT_H, tol: touch ? 10 / BEAT_H : 0, grab: touch ? 20 : 8 };
 }
 const inKeyboard = () => false;   // bàn phím là canvas riêng nên vùng nốt không chứa phím
 function noteAt(p) {
   for (let i = notes.length - 1; i >= 0; i--) {
     const n = notes[i];
-    if (n.midi === p.midi && p.beat >= n.start && p.beat <= n.start + n.len) return n;
+    if (n.midi === p.midi && p.beat >= n.start - (p.tol || 0) && p.beat <= n.start + n.len + (p.tol || 0)) return n;
   }
   return null;
 }
-const nearTop = (n, p) => p.y - yOf(n.start + n.len) < 8;
+const nearTop = (n, p) => p.y - yOf(n.start + n.len) < (p.grab || 8);
+
+// ---------- chế độ thao tác (dùng cho cảm ứng: không có Shift / chuột phải) ----------
+// draw: vẽ/kéo nốt · select: quét chọn, chạm để chọn · erase: chạm/lướt để xoá · pan: kéo để cuộn
+let mode = 'draw';
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('#modeGroup button').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+  cv.style.touchAction = m === 'pan' ? 'auto' : 'none';     // pan: để trình duyệt cuộn bằng ngón tay
+  cv.style.cursor = m === 'erase' ? 'not-allowed' : m === 'select' ? 'cell' : m === 'pan' ? 'grab' : 'crosshair';
+}
+document.querySelectorAll('#modeGroup button').forEach(b => { b.onclick = () => setMode(b.dataset.mode); });
+setMode('draw');
+$('menuBtn').onclick = () => document.getElementById('toolbar').classList.toggle('open');
 
 // ---------- chọn nhiều nốt ----------
 // Shift + kéo trên vùng trống: quét chọn · Ctrl/Shift + click nốt: thêm/bỏ chọn · Ctrl+Shift + kéo: quét thêm
@@ -309,10 +334,19 @@ for (const [key, t] of Object.entries(Tiles)) {
   o.value = key; o.textContent = t.label;
   $('tileType').appendChild(o);
 }
-cv.addEventListener('mousedown', e => {
+cv.addEventListener('pointerdown', e => {
+  if (!e.isPrimary) return;
+  if (mode === 'pan') return;                   // để trình duyệt cuộn
   AudioEngine.init(); AudioEngine.resume();
+  try { cv.setPointerCapture(e.pointerId); } catch {}
   const p = pointer(e);
   const hit = (p.midi !== null && p.beat >= 0) ? noteAt(p) : null;
+
+  if (mode === 'erase') {                       // chế độ xoá: chạm hoặc lướt qua nốt để xoá
+    drag = { erase: true };
+    if (hit) { notes.splice(notes.indexOf(hit), 1); selected.delete(hit); draw(); }
+    return;
+  }
 
   if (e.button === 2) {                       // chuột phải: xoá (cả nhóm nếu nốt đang được chọn)
     if (!hit) return;
@@ -320,14 +354,14 @@ cv.addEventListener('mousedown', e => {
     else { notes.splice(notes.indexOf(hit), 1); draw(); }
     return;
   }
-  if (e.shiftKey && !hit) {                   // bắt đầu quét chọn
+  if ((e.shiftKey || mode === 'select') && !hit) {   // bắt đầu quét chọn
     if (!e.ctrlKey && !e.metaKey) selected.clear();
     marquee = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
     updateMarqueeBox();
     draw();
     return;
   }
-  if (hit && (e.shiftKey || e.ctrlKey || e.metaKey)) {   // thêm / bỏ chọn 1 nốt
+  if (hit && (e.shiftKey || e.ctrlKey || e.metaKey || (mode === 'select' && !selected.has(hit)))) {   // thêm / bỏ chọn 1 nốt
     if (selected.has(hit)) selected.delete(hit); else selected.add(hit);
     draw();
     return;
@@ -350,13 +384,19 @@ cv.addEventListener('mousedown', e => {
   draw();
 });
 
-window.addEventListener('mousemove', e => {
+window.addEventListener('pointermove', e => {
+  if (!e.isPrimary) return;
   const p = pointer(e);
   lastBeat = p.beat;
+  if (drag && drag.erase) {                     // đang lướt xoá
+    const h = (p.midi !== null && p.beat >= 0) ? noteAt(p) : null;
+    if (h) { notes.splice(notes.indexOf(h), 1); selected.delete(h); draw(); }
+    return;
+  }
   if (marquee) { marquee.x1 = p.x; marquee.y1 = p.y; updateMarqueeBox(); return; }   // chỉ cập nhật khung DOM, không vẽ lại canvas
   if (!drag) {
     const h = p.midi !== null && !inKeyboard(p) ? noteAt(p) : null;
-    cv.style.cursor = e.shiftKey ? 'cell' : (h && nearTop(h, p) ? 'ns-resize' : 'crosshair');
+    if (mode === 'draw') cv.style.cursor = e.shiftKey ? 'cell' : (h && nearTop(h, p) ? 'ns-resize' : 'crosshair');
     return;
   }
   const o = drag.orig.get(drag.note);
@@ -375,7 +415,7 @@ window.addEventListener('mousemove', e => {
   }
   draw();
 });
-window.addEventListener('mouseup', () => {
+const endPointer = () => {
   if (marquee) {                                // kết thúc quét chọn
     const x0 = Math.min(marquee.x0, marquee.x1), x1 = Math.max(marquee.x0, marquee.x1);
     const y0 = Math.min(marquee.y0, marquee.y1), y1 = Math.max(marquee.y0, marquee.y1);
@@ -388,7 +428,9 @@ window.addEventListener('mouseup', () => {
     draw();
   }
   drag = null;
-});
+};
+window.addEventListener('pointerup', endPointer);
+window.addEventListener('pointercancel', endPointer);
 
 // phím tắt
 window.addEventListener('keydown', e => {
