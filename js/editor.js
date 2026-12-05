@@ -3,8 +3,9 @@
 let BEAT_H = 40;                 // px cho 1 beat (zoom dọc)
 const KEY_H = 110, W = Keyboard.TOTAL_W; // phím trắng rộng 40px
 let TOTAL_BEATS = 128;           // độ dài bản nhạc (beat) = số ô x 4, đổi được bằng ô 'Số ô'
-let BASE = TOTAL_BEATS * BEAT_H + 4;      // y của beat 0 (nằm sát đáy vùng cuộn)
-let H = BASE + 4;
+const PAD_BOTTOM = 32;                       // chừa khoảng trống dưới beat 0 để thanh cuộn ngang không che nốt đầu bài
+let BASE = TOTAL_BEATS * BEAT_H + 4;      // y của beat 0      // y của beat 0 (nằm sát đáy vùng cuộn)
+let H = BASE + PAD_BOTTOM;                 // canvas cao hơn beat 0 một đoạn PAD_BOTTOM
 const NOTE_WHITE = '#00DFED', NOTE_BLACK = '#00B3BF';
 
 const wrap = document.getElementById('wrap');
@@ -14,7 +15,7 @@ cv.width = W;
 // canvas chỉ cao bằng khung nhìn (dính trên cùng), vùng cuộn do #spacer tạo ra -> zoom lớn vẫn nhẹ
 const spacer = document.getElementById('spacer');
 function sizeCanvas() {
-  H = Math.round(BASE - barOff() * BEAT_H) + 2;   // vùng cuộn dừng ngay tại vạch ô đầu tiên (bỏ khoảng lẻ bên dưới)
+  H = BASE + PAD_BOTTOM;   // vùng cuộn kéo xuống tới beat 0 + dải trống, để thấy cả nốt dạo đầu (trước vạch ô đầu tiên)
   const vh = Math.max(1, wrap.clientHeight);
   if (cv.height !== vh) cv.height = vh;
   spacer.style.height = H + 'px';
@@ -37,6 +38,7 @@ const sets = { 1: notes, 2: [], 3: [] };   // 3 hạng sao (id 1,2,3 trong JSON 
 let curId = 1;
 const offsets = { 1: 0, 2: 0, 3: 0 };       // lệch vạch ô nhạc (beat) cho từng hạng sao, vd id 1 có nốt dạo đầu 0.25 beat
 const barOff = () => offsets[curId] || 0;
+const leadMute = { 1: { R: false, L: false }, 2: { R: false, L: false }, 3: { R: false, L: false } };   // track bắt đầu bằng mute[...] trong file gốc
 const handOf = n => n.hand || (n.midi >= 60 ? 'R' : 'L');   // R = tay phải (chạm), L = tay trái (đệm)
 function setNotes(arr) { notes = arr; sets[curId] = arr; }                 // {midi, start, len} (beat)
 let drag = null;
@@ -137,6 +139,12 @@ function render() {
   ctx.globalAlpha = 1;
   $('selCount').textContent = selected.size ? 'Đã chọn: ' + selected.size : '';
 
+  // nhãn vạch beat 0 (đầu bài) nằm trong dải trống phía dưới
+  if (vBot > BASE) {
+    ctx.strokeStyle = '#e11d48'; ctx.beginPath(); ctx.moveTo(0, BASE + 0.5); ctx.lineTo(W, BASE + 0.5); ctx.stroke();
+    ctx.fillStyle = '#e11d48'; ctx.fillText('beat 0 (đầu bài)', 4, BASE + 13);
+  }
+
   // thanh phát
   if (playing || playBeat > 0) {
     ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 2;
@@ -184,7 +192,7 @@ function relayout(h, bars) {
   const maxH = Math.max(6, Math.min(240, Math.floor(MAX_CANVAS_H / TOTAL_BEATS)));
   BEAT_H = Math.min(maxH, Math.max(6, Math.round(h)));
   BASE = TOTAL_BEATS * BEAT_H + 4;
-  H = BASE + 4;
+  H = BASE + PAD_BOTTOM;
   sizeCanvas();
   wrap.scrollTop = Math.max(0, BASE - bottomBeat * BEAT_H - wrap.clientHeight);
   $('zoomY').max = maxH;
@@ -491,6 +499,7 @@ function parseScore(s, hand) {
         midis = s.slice(i + 1, j).split('.').map(nameToMidi).filter(v => v !== null);
         i = j + 1;
       } else if (s.startsWith('mute', i)) {                // nốt câm = nghỉ
+        if (!out.length && pos === 0) out.startsWithMute = true;
         i += 4;
       } else {
         const m = /^#?[A-Ga-g]-?\d*/.exec(s.slice(i));
@@ -524,6 +533,7 @@ function importGame(d) {
     if (![1, 2, 3].includes(mu.id)) continue;
     const [right = '', left = ''] = mu.scores || [];
     const pr = parseScore(right, 'R'), pl = parseScore(left, 'L');
+    leadMute[mu.id] = { R: !!pr.startsWithMute, L: !!pl.startsWithMute };
     sets[mu.id] = [...pr, ...pl];
     const fs = pr.firstSemi !== undefined ? pr.firstSemi : pl.firstSemi;       // suy ra độ lệch vạch ô nhạc từ dấu ; đầu tiên
     offsets[mu.id] = fs === undefined ? 0 : +(fs % 4).toFixed(5);
@@ -534,6 +544,8 @@ function importGame(d) {
   if (d.baseBpm) $('bpm').value = d.baseBpm;
   fitBars();
   pause(); playBeat = 0;
+  wrap.scrollTop = wrap.scrollHeight;     // cuộn về đầu bài (beat 0) để thấy ngay các nốt mở đầu
+  draw();
   alert(`Đã nhập ${count} nốt (${(d.musics || []).map(m => m.id + ' sao').join(', ')}).`);
 }
 
@@ -542,7 +554,10 @@ function loadData(d) {
   const src = d.sets || { 1: d.notes || [] };          // tương thích file cũ (chỉ có notes)
   for (const id of [1, 2, 3]) sets[id] = src[id] || [];
   selected.clear();
-  for (const id of [1, 2, 3]) offsets[id] = (d.offsets && d.offsets[id]) || 0;
+  for (const id of [1, 2, 3]) {
+    offsets[id] = (d.offsets && d.offsets[id]) || 0;
+    leadMute[id] = (d.leadMute && d.leadMute[id]) || { R: false, L: false };
+  }
   notes = sets[curId];
   $('barOffset').value = barOff();
   $('bpm').value = d.bpm || 120;
@@ -586,7 +601,7 @@ function restTokens(u) {
 }
 const sampleName = m => AudioEngine.fileName(m).replace(/\.[a-z0-9]+$/i, '');
 
-function encodeTrack(list, totalUnits, off = 0) {
+function encodeTrack(list, totalUnits, off = 0, useMute = false) {
   const q = b => Math.round(b * UPS);
   const groups = new Map();   // thời điểm -> {midis:Set, type}
   for (const n of list) {
@@ -600,7 +615,11 @@ function encodeTrack(list, totalUnits, off = 0) {
   const toks = [];            // {text, type, start}  (start: đơn vị 1/32 beat)
   const rest = (u, from) => restTokens(u).forEach((text, k) => toks.push({ text, type: 'normal', start: from + k * MAX_STEP }));
   if (!starts.length) { rest(totalUnits, 0); return joinTokens(toks.map(t => ({ text: t.text, start: t.start })), off); }
-  if (starts[0] > 0) rest(starts[0], 0);
+  if (starts[0] > 0) {
+    rest(starts[0], 0);
+    // file gốc mở đầu bằng nốt câm mute[..] thì giữ nguyên dạng đó
+    if (useMute) toks[0].text = 'mute[' + durLetters(Math.min(starts[0], MAX_STEP)) + ']';
+  }
   starts.forEach((s, i) => {
     const next = i + 1 < starts.length ? starts[i + 1] : totalUnits;
     const step = Math.max(1, next - s);
@@ -668,7 +687,8 @@ function exportGameJson() {
     }
   }
   if (problems.length) {
-    alert('Không thể xuất JSON: có nốt chồng thời gian lên nhau trong cùng một tay.\nHãy rút ngắn nốt hoặc dời nốt cho khỏi chồng (nốt cùng thời điểm bắt đầu thì được).\n\n' + problems.join('\n'));
+    alert('Không thể xuất JSON: có nốt chồng thời gian lên nhau trong cùng một tay.\n' +
+      'Hãy rút ngắn nốt hoặc dời nốt cho khỏi chồng (nốt cùng thời điểm bắt đầu thì được).\n\n' + problems.join('\n'));
     if (firstId !== curId) { starId.value = firstId; starId.onchange({ target: starId }); }
     wrap.scrollTop = Math.max(0, yOf(firstErr.start) - wrap.clientHeight / 2);
     draw();
@@ -681,7 +701,7 @@ function exportGameJson() {
     const right = list.filter(n => handOf(n) === 'R');
     const left = list.filter(n => handOf(n) === 'L');
     // scores[0] = tay phải, scores[1] = tay trái (cùng độ dài)
-    musics.push({ id, baseBeats: 0.25, scores: [encodeTrack(right, totalUnits, offsets[id]), encodeTrack(left, totalUnits, offsets[id])] });
+    musics.push({ id, baseBeats: 0.25, scores: [encodeTrack(right, totalUnits, offsets[id], leadMute[id].R), encodeTrack(left, totalUnits, offsets[id], leadMute[id].L)] });
   }
   if (!musics.length) { alert('Chưa có nốt nào để xuất'); return; }
   const data = { baseBpm: bpm(), musics };
@@ -697,7 +717,7 @@ $('stopBtn').onclick = stop;
 $('snap').onchange = draw;
 $('clearBtn').onclick = () => { if (confirm('Xoá toàn bộ nốt của ' + curId + ' sao?')) { setNotes([]); draw(); } };
 $('saveBtn').onclick = () => {
-  const blob = new Blob([JSON.stringify({ bpm: bpm(), sets, offsets }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ bpm: bpm(), sets, offsets, leadMute }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'my-song.json';
@@ -718,7 +738,7 @@ $('viewBtn').onclick = () => {
 };
 
 // tự lưu nháp
-setInterval(() => localStorage.setItem('editorDraft', JSON.stringify({ bpm: bpm(), sets, offsets })), 2000);
+setInterval(() => localStorage.setItem('editorDraft', JSON.stringify({ bpm: bpm(), sets, offsets, leadMute })), 2000);
 try {
   const d = JSON.parse(localStorage.getItem('editorDraft'));
   if (d) loadData(d);
