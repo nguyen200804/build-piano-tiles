@@ -162,3 +162,7 @@ button.accent:hover {
 @media (max-height: 560px) {
   #kb { height: 64px; }                       /* chỉ nén theo chiều dọc, chiều ngang giữ nguyên để khớp làn nốt */
 }
+
+#grpBtns { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+#grpBtns button { padding: 6px 10px; font-weight: 700; }
+#grpBtns button[data-prefix="0"] { background: #2a2a36; color: #eee; font-weight: 400; }

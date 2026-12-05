@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Piano Editor - Tự vẽ bản nhạc</title>
-  <link rel="stylesheet" href="css/style.css?v=8">
-  <link rel="stylesheet" href="css/editor.css?v=8">
+  <link rel="stylesheet" href="css/style.css?v=10">
+  <link rel="stylesheet" href="css/editor.css?v=10">
 </head>
 <body>
   <header class="controls" id="toolbar">
@@ -62,6 +62,15 @@
     <label>Zoom ngang <input type="range" id="zoomX" min="6" max="96" value="40"> <span id="zoomXVal">40px/phím</span></label>
     <button id="fitX" title="Thu bàn phím vừa khít chiều ngang màn hình">↔ Vừa khung</button>
     <label>Zoom dọc <input type="range" id="zoomY" min="6" max="240" value="40"> <span id="zoomVal">40px/beat</span></label>
+    <button id="newGrp" title="Bắt đầu một nhóm N<...> mới: nốt đặc biệt vẽ tiếp theo sẽ xuất thành nhóm riêng">🆕 Nhóm mới</button>
+    <span id="grpLabel"></span>
+    <span id="grpBtns" title="Gộp các nốt đang chọn thành 1 nhóm (phím tắt: 5 6 7 8, phím 0 = bỏ nhóm)">Gộp nốt chọn thành:
+      <button data-prefix="5" title="Double tiles - xanh lá 5<...>">5&lt;&gt;</button>
+      <button data-prefix="6" title="Long tiles - tím 6<...>">6&lt;&gt;</button>
+      <button data-prefix="7" title="Slide tiles - đỏ 7<...>">7&lt;&gt;</button>
+      <button data-prefix="8" title="Slide tiles - cam 8<...>">8&lt;&gt;</button>
+      <button data-prefix="0" title="Bỏ nhóm, về nốt thường">✖ Bỏ nhóm</button>
+    </span>
     <button id="applySel" title="Áp dụng Loại nốt + Tay đang chọn cho các nốt đã chọn">🎨 Áp dụng cho nốt chọn</button>
     <button id="delSel">✂ Xoá nốt chọn</button>
     <span id="selCount"></span>
@@ -73,13 +82,13 @@
     <span id="loadStatus"></span>
     </div>
   </header>
-  <p class="hint">Thời gian đi từ dưới lên · Click ô trống: thêm nốt (kéo lên để kéo dài) · Kéo nốt: di chuyển · Kéo mép trên: đổi độ dài · Chuột phải: xoá · Double-click nốt: đổi sang loại + tay đang chọn (tay trái hiển thị mờ, viền đứt) · Shift + kéo: quét chọn nhiều nốt (Ctrl/Shift + click: thêm/bỏ chọn; mũi tên: dịch; Delete: xoá; Ctrl+A/C/V; Esc) · Ctrl + lăn chuột: zoom dọc · Alt + lăn chuột: zoom ngang · Điện thoại: chụm 2 ngón để zoom · Âm thanh chỉ phát khi bấm Play</p>
+  <p class="hint">Thời gian đi từ dưới lên · Click ô trống: thêm nốt (kéo lên để kéo dài) · Kéo nốt: di chuyển · Kéo mép trên: đổi độ dài · Chuột phải: xoá · Double-click nốt: đổi sang loại + tay đang chọn (tay trái hiển thị mờ, viền đứt) · Shift + kéo: quét chọn nhiều nốt (Ctrl/Shift + click: thêm/bỏ chọn; mũi tên: dịch; Delete: xoá; Ctrl+A/C/V; Esc) · Ctrl + lăn chuột: zoom dọc · Alt + lăn chuột: zoom ngang · Nhóm 5<>,6<>,7<>,8<>: dùng "Nhóm mới" để tách, hoặc chọn nốt rồi "Gộp thành 1 nhóm" · Điện thoại: chụm 2 ngón để zoom · Âm thanh chỉ phát khi bấm Play</p>
   <div id="wrap"><canvas id="roll"></canvas><div id="spacer"></div><div id="marqueeBox"></div></div>
   <div id="kbWrap"><canvas id="kb"></canvas></div>
 
-  <script src="js/keyboard.js?v=8"></script>
-  <script src="js/tiles.js?v=8"></script>
-  <script src="js/audio.js?v=8"></script>
-  <script src="js/editor.js?v=8"></script>
+  <script src="js/keyboard.js?v=10"></script>
+  <script src="js/tiles.js?v=10"></script>
+  <script src="js/audio.js?v=10"></script>
+  <script src="js/editor.js?v=10"></script>
 </body>
 </html>

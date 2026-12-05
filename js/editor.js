@@ -37,6 +37,12 @@ const noteName = m => NAMES[m % 12] + (Math.floor(m / 12) - 1);
 let notes = [];                 // nốt của hạng sao đang chọn
 const sets = { 1: notes, 2: [], 3: [] };   // 3 hạng sao (id 1,2,3 trong JSON game), mỗi hạng có tay phải + tay trái
 let curId = 1;
+// Nhóm nốt đặc biệt N<...>: các nốt cùng loại + cùng số nhóm (grp) và nằm liền nhau thì xuất chung 1 nhóm.
+// Muốn tách thành 5<..>,5<..> thì cho chúng khác nhóm (nút "Nhóm mới" / "Gộp nốt chọn thành 1 nhóm").
+let grpSeq = 0;
+let curGrp = ++grpSeq;                        // nhóm đang dùng: nốt mới vẽ sẽ thuộc nhóm này
+function updateGrpLabel() { const el = document.getElementById('grpLabel'); if (el) el.textContent = 'Nhóm #' + curGrp; }
+function newGroup() { curGrp = ++grpSeq; updateGrpLabel(); }
 const offsets = { 1: 0, 2: 0, 3: 0 };       // lệch vạch ô nhạc (beat) cho từng hạng sao, vd id 1 có nốt dạo đầu 0.25 beat
 const barOff = () => offsets[curId] || 0;
 const leadMute = { 1: { R: false, L: false }, 2: { R: false, L: false }, 3: { R: false, L: false } };   // track bắt đầu bằng mute[...] trong file gốc
@@ -139,6 +145,20 @@ function render() {
     if (selected.has(n)) { ctx.globalAlpha = 1; ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; }   // nốt đang chọn: viền vàng
   }
   ctx.globalAlpha = 1;
+  // khung nét đứt quanh mỗi nhóm N<...> (kèm số nhóm) để thấy nốt nào xuất chung
+  const boxes = new Map();
+  for (const n of vis) {
+    if (!n.grp || !n.type || n.type === 'normal') continue;
+    const r = noteRect(n), b = boxes.get(n.grp);
+    if (!b) boxes.set(n.grp, { x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h, t: n.type });
+    else { b.x0 = Math.min(b.x0, r.x); b.y0 = Math.min(b.y0, r.y); b.x1 = Math.max(b.x1, r.x + r.w); b.y1 = Math.max(b.y1, r.y + r.h); }
+  }
+  ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff'; ctx.font = '10px sans-serif';
+  for (const [g, b] of boxes) {
+    ctx.strokeRect(b.x0 - 2.5, b.y0 - 2.5, b.x1 - b.x0 + 5, b.y1 - b.y0 + 5);
+    ctx.fillText((Tiles[b.t].prefix || '') + '< #' + g, b.x0, b.y0 - 5);
+  }
+  ctx.setLineDash([]);
   $('selCount').textContent = selected.size ? 'Đã chọn: ' + selected.size : '';
 
   // nhãn vạch beat 0 (đầu bài) nằm trong dải trống phía dưới
@@ -428,7 +448,7 @@ cv.addEventListener('pointerdown', e => {
     };
   } else {
     selected.clear();
-    const n = { midi: p.midi, start: snapTo(p.beat), len: +$('noteLen').value, type: $('tileType').value, hand: $('hand').value };
+    const n = { midi: p.midi, start: snapTo(p.beat), len: +$('noteLen').value, type: $('tileType').value, hand: $('hand').value, grp: curGrp };
     notes.push(n);
     drag = { note: n, group: [n], mode: 'resize', created: true, orig: new Map([[n, { start: n.start, len: n.len, midi: n.midi }]]) };
   }
@@ -500,9 +520,15 @@ window.addEventListener('keydown', e => {
     e.preventDefault();
     const at = snapTo(Math.max(0, lastBeat));
     selected.clear();
-    for (const c of clipboard) { const n = { ...c, start: c.start + at }; notes.push(n); selected.add(n); }
+    const remap = new Map();                       // bản dán thuộc nhóm mới, không dính vào nhóm gốc
+    for (const c of clipboard) {
+      let g = c.grp || 0;
+      if (g) { if (!remap.has(g)) remap.set(g, ++grpSeq); g = remap.get(g); }
+      const n = { ...c, start: c.start + at, grp: g }; notes.push(n); selected.add(n);
+    }
     draw();
   }
+  else if (selected.size && !ctrl && ['0', '5', '6', '7', '8'].includes(e.key)) { e.preventDefault(); groupSelected(+e.key); }
   else if (selected.size && e.key.startsWith('Arrow')) {
     e.preventDefault();
     if (e.key === 'ArrowUp') nudgeSelected(snap(), 0);
@@ -571,7 +597,7 @@ function lettersToUnits(str) {               // H..P hoặc Q..Y -> đơn vị 1
 function parseScore(s, hand) {
   const out = [];
   let i = 0, pos = 0;
-  function seq(until, type) {
+  function seq(until, type, grp) {
     while (i < s.length) {
       const ch = s[i];
       if (until && ch === until) { i++; return; }
@@ -579,7 +605,7 @@ function parseScore(s, hand) {
       if (ch === ',' || ch === ';' || /\s/.test(ch)) { i++; continue; }
       if (/\d/.test(ch) && s[i + 1] === '<') {             // nhóm 5<..> 6<..> 7<..> 8<..>
         const prefix = +ch; i += 2;
-        seq('>', PREFIX_TYPE[prefix] || type);
+        seq('>', PREFIX_TYPE[prefix] || type, ++grpSeq);   // mỗi N<...> là một nhóm riêng
         continue;
       }
       if (/[Q-Y]/.test(ch)) {                              // khoảng trắng (nghỉ)
@@ -610,12 +636,12 @@ function parseScore(s, hand) {
         i = j < 0 ? s.length : j + 1;
       }
       for (const midi of midis) {
-        out.push({ midi, start: pos / UPS, len: Math.max(1, units) / UPS, type: type || 'normal', hand });
+        out.push({ midi, start: pos / UPS, len: Math.max(1, units) / UPS, type: type || 'normal', hand, grp: grp || 0 });
       }
       pos += units;
     }
   }
-  seq(null, 'normal');
+  seq(null, 'normal', 0);
   return out;
 }
 
@@ -637,6 +663,7 @@ function importGame(d) {
   notes = sets[curId];
   $('barOffset').value = barOff();
   if (d.baseBpm) $('bpm').value = d.baseBpm;
+  syncGrpSeq();
   fitBars();
   pause(); playBeat = 0;
   wrap.scrollTop = wrap.scrollHeight;     // cuộn về đầu bài (beat 0) để thấy ngay các nốt mở đầu
@@ -645,6 +672,28 @@ function importGame(d) {
 }
 
 // ---------- chuyển đổi / lưu ----------
+function syncGrpSeq() {                       // sau khi nạp dữ liệu: nhóm mới phải có số chưa dùng
+  let m = 0;
+  for (const id of [1, 2, 3]) for (const n of sets[id]) m = Math.max(m, n.grp || 0);
+  grpSeq = Math.max(grpSeq, m);
+  newGroup();
+}
+$('newGrp').onclick = newGroup;
+// Gộp các nốt đang chọn thành 1 nhóm loại N<...> (N = 5, 6, 7 hoặc 8); N = 0 -> bỏ nhóm (nốt thường)
+function groupSelected(prefix) {
+  if (!selected.size) return;
+  const type = prefix === 0 ? 'normal' : Object.keys(Tiles).find(k => Tiles[k].prefix === prefix);
+  if (!type) return;
+  const g = ++grpSeq;                              // 1 số nhóm mới cho cả bộ nốt -> xuất thành đúng 1 nhóm N<...>
+  for (const n of selected) { n.type = type; n.grp = type === 'normal' ? 0 : g; }
+  draw();
+}
+document.querySelectorAll('#grpBtns button').forEach(b => {
+  const prefix = +b.dataset.prefix;
+  if (prefix) { const t = Object.values(Tiles).find(x => x.prefix === prefix); if (t) { b.style.background = t.white; b.style.color = '#000'; } }
+  b.onclick = () => groupSelected(prefix);
+});
+updateGrpLabel();
 function loadData(d) {
   const src = d.sets || { 1: d.notes || [] };          // tương thích file cũ (chỉ có notes)
   for (const id of [1, 2, 3]) sets[id] = src[id] || [];
@@ -656,6 +705,7 @@ function loadData(d) {
   notes = sets[curId];
   $('barOffset').value = barOff();
   $('bpm').value = d.bpm || 120;
+  syncGrpSeq();
   fitBars();
 }
 $('starId').onchange = e => {
@@ -701,10 +751,10 @@ function encodeTrack(list, totalUnits, off = 0, useMute = false) {
   const groups = new Map();   // thời điểm -> {midis:Set, type}
   for (const n of list) {
     const s = q(n.start);
-    if (!groups.has(s)) groups.set(s, { midis: new Set(), type: 'normal' });
+    if (!groups.has(s)) groups.set(s, { midis: new Set(), type: 'normal', grp: 0 });
     const g = groups.get(s);
     g.midis.add(n.midi);
-    if (n.type && n.type !== 'normal') g.type = n.type;   // nốt đặc biệt thắng nốt thường
+    if (n.type && n.type !== 'normal') { g.type = n.type; g.grp = n.grp || 0; }   // nốt đặc biệt thắng nốt thường
   }
   const starts = [...groups.keys()].sort((a, b) => a - b);
   const toks = [];            // {text, type, start}  (start: đơn vị 1/32 beat)
@@ -721,7 +771,7 @@ function encodeTrack(list, totalUnits, off = 0, useMute = false) {
     const g = groups.get(s);
     const midis = [...g.midis].sort((a, b) => b - a).map(sampleName);
     const body = midis.length > 1 ? `(${midis.join('.')})` : midis[0];
-    toks.push({ text: `${body}[${durLetters(Math.min(step, MAX_STEP))}]`, type: g.type, start: s });
+    toks.push({ text: `${body}[${durLetters(Math.min(step, MAX_STEP))}]`, type: g.type, grp: g.grp, start: s });
     if (step > MAX_STEP) rest(step - MAX_STEP, s + MAX_STEP);
   });
 
@@ -730,9 +780,9 @@ function encodeTrack(list, totalUnits, off = 0, useMute = false) {
   for (let i = 0; i < toks.length;) {
     const prefix = (Tiles[toks[i].type] || Tiles.normal).prefix;
     if (!prefix) { out.push({ text: toks[i].text, start: toks[i].start }); i++; continue; }
-    const type0 = toks[i].type, first = toks[i].start;
+    const type0 = toks[i].type, grp0 = toks[i].grp, first = toks[i].start;
     const run = [];
-    while (i < toks.length && toks[i].type === type0) run.push({ text: toks[i].text, start: toks[i++].start });
+    while (i < toks.length && toks[i].type === type0 && toks[i].grp === grp0) run.push({ text: toks[i].text, start: toks[i++].start });
     out.push({ text: `${prefix}<${joinTokens(run)}>`, start: first });
   }
   return joinTokens(out, off);
