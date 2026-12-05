@@ -33,8 +33,9 @@ const Keyboard = (() => {
     return null;
   }
 
-  const WHITE_W = 40;                 // chiều rộng phím trắng (px)
-  const TOTAL_W = whiteCount * WHITE_W; // tổng chiều rộng bàn phím 88 phím
+  let WHITE_W = 40;                   // chiều rộng phím trắng (px) - đổi được (zoom ngang)
+  let TOTAL_W = whiteCount * WHITE_W; // tổng chiều rộng bàn phím 88 phím
+  function setWhiteWidth(w) { WHITE_W = w; TOTAL_W = whiteCount * w; }
 
   // Nốt phím trắng nhường chỗ cho nốt phím đen kề bên (cùng lúc) để không đè lên nhau.
   // Gọi resolveOverlaps trước khi vẽ, rồi dùng noteSpan để lấy {x, w} thực tế.
@@ -66,5 +67,9 @@ const Keyboard = (() => {
     return { x: k.x + l, w: Math.max(2, k.w - l - r) };
   }
 
-  return { MIN, MAX, isBlack, getKey, hitTest, WHITE_W, TOTAL_W, resolveOverlaps, noteSpan };
+  return {
+    MIN, MAX, isBlack, getKey, hitTest, resolveOverlaps, noteSpan, setWhiteWidth, whiteCount,
+    get WHITE_W() { return WHITE_W; },
+    get TOTAL_W() { return TOTAL_W; },
+  };
 })();

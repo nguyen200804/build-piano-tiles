@@ -147,3 +147,18 @@ button.accent:hover {
     width: 72px;
   }
 }
+
+/* ---------- cửa sổ trình duyệt thấp (màn hình rộng nhưng ít chiều cao): thu gọn thanh công cụ ---------- */
+@media (max-height: 640px) and (min-width: 821px) {
+  .hint { display: none; }
+  #menuBtn { display: inline-flex; margin-left: auto; }
+  #moreControls { display: none; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 10px; max-height: 42vh; overflow-y: auto; padding-top: 4px; border-top: 1px solid #333; }
+  .controls.open #moreControls { display: flex; }
+}
+
+/* luôn chừa tối thiểu một vùng vẽ, và thu thấp dải phím đàn khi cửa sổ rất thấp */
+#toolbar { max-height: 50vh; overflow-y: auto; flex: none; }
+#wrap { min-height: 120px; }
+@media (max-height: 560px) {
+  #kb { height: 64px; }                       /* chỉ nén theo chiều dọc, chiều ngang giữ nguyên để khớp làn nốt */
+}

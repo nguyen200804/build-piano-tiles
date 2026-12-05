@@ -22,3 +22,9 @@ label { display: flex; align-items: center; gap: 6px; font-size: 14px; }
   input[type=range] { width: 110px; }
   #songTitle { margin-left: 0; flex-basis: 100%; font-size: 13px; }
 }
+
+/* cửa sổ thấp: thanh điều khiển không được chiếm hết chiều cao, cuộn được khi cần */
+@media (max-height: 560px) {
+  .controls { max-height: 38dvh; overflow-y: auto; flex: none; padding-top: 6px; padding-bottom: 6px; }
+}
+#stageWrap { min-height: 120px; }

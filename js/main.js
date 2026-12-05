@@ -68,6 +68,15 @@ $('playBtn').onclick = async () => {
   setPlaying(!playing);
 };
 $('restartBtn').onclick = restart;
+function setZoomX(w) {
+  Renderer.setZoomX(w);
+  w = Keyboard.WHITE_W;
+  $('zoomX').value = w; $('zoomXVal').textContent = w + 'px/phím';
+  try { localStorage.setItem('zoomX', w); } catch {}
+}
+$('zoomX').oninput = e => setZoomX(+e.target.value);
+$('fitX').onclick = () => setZoomX(Math.floor(document.getElementById('stageWrap').clientWidth / Keyboard.whiteCount));
+{ const zx = +(localStorage.getItem('zoomX') || 0); if (zx) setZoomX(zx); }
 $('speedRange').oninput = e => { speed = +e.target.value; };
 $('tempoRange').oninput = e => {
   tempo = +e.target.value;

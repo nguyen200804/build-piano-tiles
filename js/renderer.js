@@ -23,6 +23,15 @@ const Renderer = (() => {
     wrap.scrollLeft = Keyboard.getKey(60, layout.w).x - wrap.clientWidth / 2;
   }
   window.addEventListener('resize', resize);
+  function setZoomX(wpx) {                    // zoom ngang: đổi độ rộng 1 phím trắng
+    wpx = Math.min(96, Math.max(6, Math.round(wpx)));
+    if (wpx === Keyboard.WHITE_W) return;
+    const wrap = canvas.parentElement;
+    const ratio = (wrap.scrollLeft + wrap.clientWidth / 2) / layout.w;
+    Keyboard.setWhiteWidth(wpx);
+    resize();
+    wrap.scrollLeft = ratio * layout.w - wrap.clientWidth / 2;
+  }
 
   const WHITE_NOTE_H = 40;      // chiều dài nốt phím trắng (px)
   const NOTE_WHITE = '#00DFED'; // nốt phím trắng
@@ -95,5 +104,5 @@ const Renderer = (() => {
 
   resize();
   centerOnMiddleC();
-  return { render, layout, canvas, resize };
+  return { render, layout, canvas, resize, setZoomX };
 })();

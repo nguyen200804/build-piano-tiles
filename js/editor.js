@@ -1,7 +1,8 @@
 // Piano roll dọc (giống Synthesia): trục ngang = phím đàn, trục dọc = thời gian (đi lên).
 // Nốt lưu theo "beat" (phách), không phụ thuộc BPM.
 let BEAT_H = 40;                 // px cho 1 beat (zoom dọc)
-const KEY_H = 110, W = Keyboard.TOTAL_W; // phím trắng rộng 40px
+const KEY_H = 110;
+let W = Keyboard.TOTAL_W;            // bề rộng bàn phím (px) = số phím trắng x độ rộng 1 phím (zoom ngang)
 let TOTAL_BEATS = 128;           // độ dài bản nhạc (beat) = số ô x 4, đổi được bằng ô 'Số ô'
 const PAD_BOTTOM = 32;                       // chừa khoảng trống dưới beat 0 để thanh cuộn ngang không che nốt đầu bài
 let BASE = TOTAL_BEATS * BEAT_H + 4;      // y của beat 0      // y của beat 0 (nằm sát đáy vùng cuộn)
@@ -157,6 +158,19 @@ function render() {
 }
 // bàn phím (canvas riêng, luôn hiện ở đáy trang)
 let kbSig = null;
+function setZoomX(wpx) {                       // zoom ngang = đổi độ rộng 1 phím trắng
+  wpx = Math.min(96, Math.max(6, Math.round(wpx)));
+  if (wpx === Keyboard.WHITE_W) return;
+  const ratio = (wrap.scrollLeft + wrap.clientWidth / 2) / W;   // giữ nguyên điểm đang ở giữa khung nhìn
+  Keyboard.setWhiteWidth(wpx);
+  W = Keyboard.TOTAL_W;
+  cv.width = W; kb.width = W; kbSig = null;
+  wrap.scrollLeft = ratio * W - wrap.clientWidth / 2;
+  kbWrap.scrollLeft = wrap.scrollLeft;
+  zoomX.value = wpx; zoomXVal.textContent = wpx + 'px/phím';
+  try { localStorage.setItem('zoomX', wpx); } catch {}
+  render();
+}
 function drawKeyboard() {
   const active = new Set();
   if (playing) for (const n of sorted) { if (n.start > playBeat) break; if (playBeat < n.start + n.len) active.add(n.midi); }
@@ -238,12 +252,40 @@ $('barCount').oninput = e => {
 };
 
 $('zoomY').oninput = e => setZoom(+e.target.value);
-// Ctrl + lăn chuột: zoom dọc
+$('zoomX').oninput = e => setZoomX(+e.target.value);
+$('fitX').onclick = () => setZoomX(Math.floor(wrap.clientWidth / Keyboard.whiteCount));   // vừa khít chiều ngang màn hình
+// Ctrl + lăn chuột: zoom dọc · Alt + lăn chuột: zoom ngang
 wrap.addEventListener('wheel', e => {
+  if (e.altKey) { e.preventDefault(); setZoomX(Keyboard.WHITE_W * (e.deltaY < 0 ? 1.12 : 1 / 1.12)); return; }
   if (!e.ctrlKey) return;
   e.preventDefault();
   setZoom(BEAT_H * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
 }, { passive: false });
+
+// Cảm ứng: chụm 2 ngón để zoom (chiều ngang -> zoom ngang, chiều dọc -> zoom dọc)
+const touches = new Map();
+let pinch = null;
+cv.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return;
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (touches.size === 2) {
+    if (drag && drag.created) { const i = notes.indexOf(drag.note); if (i >= 0) notes.splice(i, 1); }   // bỏ nốt vừa lỡ chạm khi ngón thứ 2 xuống
+    drag = null; marquee = null; updateMarqueeBox(); draw();
+    const [a, b] = [...touches.values()];
+    pinch = { dx: Math.max(30, Math.abs(a.x - b.x)), dy: Math.max(30, Math.abs(a.y - b.y)), zx: Keyboard.WHITE_W, zy: BEAT_H };
+  }
+}, true);
+cv.addEventListener('pointermove', e => {
+  if (!touches.has(e.pointerId)) return;
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!pinch || touches.size < 2) return;
+  const [a, b] = [...touches.values()];
+  setZoomX(pinch.zx * Math.max(30, Math.abs(a.x - b.x)) / pinch.dx);
+  setZoom(pinch.zy * Math.max(30, Math.abs(a.y - b.y)) / pinch.dy);
+}, true);
+const endTouch = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch = null; };
+cv.addEventListener('pointerup', endTouch, true);
+cv.addEventListener('pointercancel', endTouch, true);
 
 // ---------- chuột ----------
 function pitchAt(x) {
@@ -804,6 +846,7 @@ const goBottom = () => { wrap.scrollTop = wrap.scrollHeight; };   // bắt đầ
 goBottom();
 window.addEventListener('load', () => { goBottom(); kbWrap.scrollLeft = wrap.scrollLeft; });
 requestAnimationFrame(() => { goBottom(); kbWrap.scrollLeft = wrap.scrollLeft; });
+{ const zx = +(localStorage.getItem('zoomX') || 0); if (zx) setZoomX(zx); }   // khôi phục mức zoom ngang đã chọn
 wrap.scrollLeft = keyRect(60).x - wrap.clientWidth / 2; // căn giữa Do giữa
 kbWrap.scrollLeft = wrap.scrollLeft;
 draw();
